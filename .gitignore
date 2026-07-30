@@ -1,0 +1,8 @@
+# user data
+xcuserdata/
+
+# app packaging
+*.ipa
+*.dSYM.zip
+*.dSYM
+*.app
