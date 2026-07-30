@@ -11,11 +11,11 @@
 * Doesn't call home (only Last.fm endpoints)
 * Doesn't track you
 * Doesn't cost a dime
+* Name correction (tracks/artists/albums should* match Last.fm's standards)
 
 ## What it doesn't do (yet)
 
 * Login flow is janky as hell
-* Name correction (tracks/artists/albums won't auto-fix to Last.fm's standards)
 * No app icon (very important!1!!1!!!)
 * No support for ListenBrainz or other platforms
 * iOS app is a someday thing

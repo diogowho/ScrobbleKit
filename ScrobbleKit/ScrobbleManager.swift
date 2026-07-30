@@ -114,17 +114,20 @@ final class ScrobbleManager: ObservableObject {
             return
         }
 
-        let key = "\(payload.bundleIdentifier ?? "")|\(artist)|\(title)|\(payload.album ?? "")"
-        nowPlayingArtist = artist
-        nowPlayingTitle = title
+        let correctedArtist = ArtistNameCorrection.getPrimaryArtist(from: artist)
+        let cleanedTitle = TrackNameCorrection.cleanTrackName(title)
+        let cleanedAlbum = payload.album.map { TrackNameCorrection.cleanAlbumName($0) }
+        let key = "\(payload.bundleIdentifier ?? "")|\(correctedArtist)|\(cleanedTitle)|\(cleanedAlbum ?? "")"
+        nowPlayingArtist = correctedArtist
+        nowPlayingTitle = cleanedTitle
         isPlaying = payload.isPlaying ?? ((payload.playbackRate ?? 0) > 0)
 
         if key != currentTrackKey {
             // Reset scrobble bookkeeping when a different track starts
             currentTrackKey = key
-            trackArtist = artist
-            trackTitle = title
-            trackAlbum = payload.album
+            trackArtist = correctedArtist
+            trackTitle = cleanedTitle
+            trackAlbum = cleanedAlbum
             trackDuration = payload.durationMicros.map { Int($0 / 1_000_000) }
 
             let elapsed = payload.currentElapsedTime ?? 0
@@ -140,7 +143,7 @@ final class ScrobbleManager: ObservableObject {
             let album = trackAlbum
             Task {
                 try? await lastFM.updateNowPlaying(
-                    artist: artist, track: title, album: album,
+                    artist: correctedArtist, track: cleanedTitle, album: album,
                     durationSeconds: duration, sessionKey: sessionKey
                 )
             }
