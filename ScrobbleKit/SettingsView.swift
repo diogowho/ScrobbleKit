@@ -1,5 +1,7 @@
-import ServiceManagement
 import SwiftUI
+#if os(macOS)
+import ServiceManagement
+#endif
 
 struct SettingsView: View {
     @AppStorage("openAtLogin") private var openAtLogin = false
@@ -10,6 +12,7 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Section {
+                #if os(macOS)
                 Toggle("Open at login", isOn: $openAtLogin)
                     .onChange(of: openAtLogin) { _, isOn in
                         if isOn {
@@ -19,14 +22,14 @@ struct SettingsView: View {
                         }
                     }
 
+                #endif
+
+                #if os(macOS)
                 Toggle("Show in dock", isOn: $showInDock)
                     .onChange(of: showInDock) { _, newValue in
-                        if newValue {
-                            NSApp.setActivationPolicy(.regular)
-                        } else {
-                            NSApp.setActivationPolicy(.accessory)
-                        }
+                        NSApp.setActivationPolicy(newValue ? .regular : .accessory)
                     }
+                #endif
             } header: {
                 Text("General")
             }
@@ -55,7 +58,9 @@ struct SettingsView: View {
             }
         }
         .padding()
+        #if os(macOS)
         .frame(width: 420, height: 200)
+        #endif
     }
 }
 

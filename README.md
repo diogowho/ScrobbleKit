@@ -12,13 +12,15 @@
 * Doesn't track you
 * Doesn't cost a dime
 * Name correction (tracks/artists/albums should* match Last.fm's standards)
+* Native UI
+* iOS/iPadOS (26+)
+* macOS (26+)
 
 ## What it doesn't do (yet)
 
 * Login flow is janky as hell
 * No app icon (very important!1!!1!!!)
 * No support for ListenBrainz or other platforms
-* iOS app is a someday thing
 * Only tested on macOS 27 (your mileage may vary on older versions)
 
 ## License

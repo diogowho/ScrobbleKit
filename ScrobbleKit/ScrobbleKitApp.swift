@@ -1,10 +1,14 @@
 import SwiftUI
+#if os(macOS)
+import AppKit
+#endif
 
 @main
 struct ScrobbleKitApp: App {
     @StateObject private var scrobbler = ScrobbleManager()
 
     var body: some Scene {
+        #if os(macOS)
         // TODO: gray(?) the icon when no playback is detected
         MenuBarExtra("ScrobbleKit", systemImage: "music.note") {
             if scrobbler.isAuthenticated {
@@ -37,11 +41,21 @@ struct ScrobbleKitApp: App {
                 NSApplication.shared.terminate(nil)
             }
         }
+        #endif
 
+        #if os(iOS)
+        WindowGroup {
+            MobileScrobblerView()
+                .environmentObject(scrobbler)
+        }
+        #endif
+
+        #if os(macOS)
         Settings {
             SettingsView()
                 .environmentObject(scrobbler)
                 .frame(width: 420)
         }
+        #endif
     }
 }

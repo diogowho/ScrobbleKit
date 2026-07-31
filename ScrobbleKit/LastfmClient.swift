@@ -46,7 +46,6 @@ final class LastFMClient {
         config.timeoutIntervalForRequest = 15
         config.timeoutIntervalForResource = 30
         config.waitsForConnectivity = true
-        config.httpShouldUsePipelining = true
         session = URLSession(configuration: config)
     }
 
@@ -86,12 +85,15 @@ final class LastFMClient {
         return token
     }
 
-    func authURL(for token: String) -> URL {
+    func authURL(for token: String? = nil, callbackURL: URL? = nil) -> URL {
         var components = URLComponents(string: "https://www.last.fm/api/auth/")!
-        components.queryItems = [
-            URLQueryItem(name: "api_key", value: apiKey),
-            URLQueryItem(name: "token", value: token),
-        ]
+        components.queryItems = [URLQueryItem(name: "api_key", value: apiKey)]
+        if let token {
+            components.queryItems?.append(URLQueryItem(name: "token", value: token))
+        }
+        if let callbackURL {
+            components.queryItems?.append(URLQueryItem(name: "cb", value: callbackURL.absoluteString))
+        }
         return components.url!
     }
 

@@ -1,11 +1,18 @@
-import AppKit
 import Combine
 import Foundation
-import MediaRemoteAdapter
 import SwiftUI
+#if os(macOS)
+import AppKit
+import MediaRemoteAdapter
+#elseif os(iOS)
+import AuthenticationServices
+import MusicKit
+import MediaPlayer
+import UIKit
+#endif
 
 @MainActor
-final class ScrobbleManager: ObservableObject {
+final class ScrobbleManager: NSObject, ObservableObject {
     @AppStorage("scrobblePercentage") private var scrobblePercentage = 50
 
     private let lastFM = LastFMClient(
@@ -13,7 +20,12 @@ final class ScrobbleManager: ObservableObject {
         apiSecret: Constants.lastfmApiSecret
     )
 
+    #if os(macOS)
     private let mediaController = MediaController()
+    #elseif os(iOS)
+    private let musicPlayer = MPMusicPlayerController.systemMusicPlayer
+    private var authenticationSession: ASWebAuthenticationSession?
+    #endif
 
     @Published var isAuthenticated = false
     @Published var username: String?
@@ -22,6 +34,10 @@ final class ScrobbleManager: ObservableObject {
     @Published var nowPlayingTitle: String?
     @Published var nowPlayingArtist: String?
     @Published var isPlaying = false
+    @Published var lastError: String?
+    #if os(iOS)
+    @Published var musicAuthorization: MusicAuthorization.Status?
+    #endif
 
     private var sessionKey: String?
     private var currentTrackKey: String?
@@ -35,11 +51,13 @@ final class ScrobbleManager: ObservableObject {
     private var hasScrobbled = false
     private var tickTimer: Timer?
 
-    init() {
+    override init() {
         sessionKey = KeychainHelper.load(forKey: "sessionKey")
         username = KeychainHelper.load(forKey: "username")
         isAuthenticated = sessionKey != nil
+        super.init()
 
+        #if os(macOS)
         mediaController.onTrackInfoReceived = { [weak self] trackInfo in
             Task { @MainActor in
                 self?.handle(trackInfo: trackInfo)
@@ -53,25 +71,59 @@ final class ScrobbleManager: ObservableObject {
         }
 
         mediaController.startListening()
+        #else
+        musicAuthorization = MusicAuthorization.currentStatus
+        musicPlayer.beginGeneratingPlaybackNotifications()
+        #endif
         startTicking()
-    }
-
-    deinit {
-        tickTimer?.invalidate()
     }
 
     // MARK: - Last.fm auth flow
 
     func connect() {
+        #if os(macOS)
         Task {
             do {
                 let token = try await lastFM.getToken()
                 pendingToken = token
                 NSWorkspace.shared.open(lastFM.authURL(for: token))
             } catch {
-                print(error.localizedDescription)
+                lastError = error.localizedDescription
             }
         }
+        #else
+        let session = ASWebAuthenticationSession(
+            url: lastFM.authURL(callbackURL: URL(string: "scrobblekit://lastfm")!),
+            callback: .customScheme("scrobblekit")
+        ) { [weak self] callbackURL, error in
+            Task { @MainActor in
+                guard let self else { return }
+                self.authenticationSession = nil
+                if let error {
+                    if (error as? ASWebAuthenticationSessionError)?.code != .canceledLogin {
+                        self.lastError = error.localizedDescription
+                    }
+                    return
+                }
+                guard let callbackURL,
+                      let token = URLComponents(url: callbackURL, resolvingAgainstBaseURL: false)?
+                    .queryItems?.first(where: { $0.name == "token" })?.value
+                else {
+                    self.lastError = "Last.fm did not return an authentication token."
+                    return
+                }
+                self.pendingToken = token
+                self.finishConnecting()
+            }
+        }
+        session.presentationContextProvider = self
+        authenticationSession = session
+        guard session.start() else {
+            authenticationSession = nil
+            lastError = "Could not start the Last.fm sign-in session."
+            return
+        }
+        #endif
     }
 
     func finishConnecting() {
@@ -86,7 +138,7 @@ final class ScrobbleManager: ObservableObject {
                 KeychainHelper.save(key, forKey: "sessionKey")
                 KeychainHelper.save(name, forKey: "username")
             } catch {
-                print(error.localizedDescription)
+                lastError = error.localizedDescription
             }
         }
     }
@@ -102,6 +154,7 @@ final class ScrobbleManager: ObservableObject {
 
     // MARK: - Media handling
 
+    #if os(macOS)
     private func handle(trackInfo: TrackInfo?) {
         guard let payload = trackInfo?.payload,
               let artist = payload.artist, !artist.isEmpty,
@@ -149,23 +202,35 @@ final class ScrobbleManager: ObservableObject {
             }
         }
     }
+    #endif
 
     // MARK: - Scrobble-rule ticking
 
     private func startTicking() {
-        tickTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            Task { @MainActor in
-                self?.tick()
-            }
-        }
+        tickTimer = Timer.scheduledTimer(
+            timeInterval: 1,
+            target: self,
+            selector: #selector(tickTimerFired),
+            userInfo: nil,
+            repeats: true
+        )
+    }
+
+    @objc private func tickTimerFired() {
+        tick()
     }
 
     private func tick() {
+        #if os(iOS)
+        pollAppleMusic()
+        #endif
         guard isAuthenticated, isPlaying, !hasScrobbled,
               let sessionKey, let artist = trackArtist, let title = trackTitle,
               let duration = trackDuration, duration >= 30 else { return }
 
+        #if !os(iOS)
         playedSeconds += 1
+        #endif
 
         // Calculate threshold based on UserDefaults
         let percentageThreshold = Double(scrobblePercentage) / 100.0
@@ -188,8 +253,78 @@ final class ScrobbleManager: ObservableObject {
                 )
                 print("Scrobbled: \(title) — \(artist)")
             } catch {
-                print(error.localizedDescription)
+                lastError = error.localizedDescription
             }
         }
     }
+
+    #if os(iOS)
+    func requestAppleMusicAccess() {
+        Task {
+            musicAuthorization = await MusicAuthorization.request()
+        }
+    }
+
+    private func pollAppleMusic() {
+        guard musicAuthorization == .authorized,
+              let item = musicPlayer.nowPlayingItem,
+              let artistName = item.artist,
+              let songTitle = item.title
+        else {
+            if musicAuthorization == .authorized {
+                nowPlayingTitle = nil
+                nowPlayingArtist = nil
+                isPlaying = false
+            }
+            return
+        }
+
+        let artist = ArtistNameCorrection.getPrimaryArtist(from: artistName)
+        let title = TrackNameCorrection.cleanTrackName(songTitle)
+        let album = item.albumTitle.map(TrackNameCorrection.cleanAlbumName)
+        let key = "\(item.persistentID)|\(artist)|\(title)|\(album ?? "")"
+        nowPlayingArtist = artist
+        nowPlayingTitle = title
+        isPlaying = musicPlayer.playbackState == .playing
+
+        if key != currentTrackKey {
+            currentTrackKey = key
+            trackArtist = artist
+            trackTitle = title
+            trackAlbum = album
+            trackDuration = Int(item.playbackDuration.rounded())
+            trackStartedAt = Date().addingTimeInterval(-musicPlayer.currentPlaybackTime)
+            playedSeconds = Int(musicPlayer.currentPlaybackTime)
+            hasSentNowPlaying = false
+            hasScrobbled = false
+        }
+
+        if isPlaying {
+            playedSeconds = Int(musicPlayer.currentPlaybackTime)
+        }
+
+        if isAuthenticated, isPlaying, !hasSentNowPlaying, let sessionKey {
+            hasSentNowPlaying = true
+            Task {
+                do {
+                    try await lastFM.updateNowPlaying(
+                        artist: artist, track: title, album: album,
+                        durationSeconds: trackDuration, sessionKey: sessionKey
+                    )
+                } catch {
+                    lastError = error.localizedDescription
+                }
+            }
+        }
+    }
+    #endif
 }
+
+#if os(iOS)
+extension ScrobbleManager: ASWebAuthenticationPresentationContextProviding {
+    func presentationAnchor(for _: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first!
+        return scene.keyWindow ?? ASPresentationAnchor(windowScene: scene)
+    }
+}
+#endif

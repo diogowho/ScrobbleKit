@@ -1,5 +1,6 @@
 import SwiftUI
 
+#if os(macOS)
 class AppDelegate: NSObject, NSApplicationDelegate {
     @AppStorage("showInDock") private var showInDock = false
 
@@ -17,3 +18,4 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_: Notification) {}
 }
+#endif
