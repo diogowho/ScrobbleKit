@@ -76,6 +76,18 @@ final class ScrobbleManager: NSObject, ObservableObject {
         #else
             musicAuthorization = MusicAuthorization.currentStatus
             musicPlayer.beginGeneratingPlaybackNotifications()
+            NotificationCenter.default.addObserver(
+                self,
+                selector: #selector(playbackDidChange),
+                name: .MPMusicPlayerControllerNowPlayingItemDidChange,
+                object: musicPlayer
+            )
+            NotificationCenter.default.addObserver(
+                self,
+                selector: #selector(playbackDidChange),
+                name: .MPMusicPlayerControllerPlaybackStateDidChange,
+                object: musicPlayer
+            )
         #endif
         startTicking()
     }
@@ -258,6 +270,10 @@ final class ScrobbleManager: NSObject, ObservableObject {
     }
 
     #if os(iOS)
+        @objc private func playbackDidChange() {
+            pollAppleMusic()
+        }
+
         func requestAppleMusicAccess() {
             Task {
                 musicAuthorization = await MusicAuthorization.request()
