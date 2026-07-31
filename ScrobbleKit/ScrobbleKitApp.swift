@@ -43,9 +43,7 @@ struct ScrobbleKitApp: App {
 
                 Divider()
 
-                SettingsLink {
-                    Text("Preferences...")
-                }
+                SettingsMenuItem()
 
                 Button("Quit") {
                     NSApplication.shared.terminate(nil)
@@ -64,8 +62,28 @@ struct ScrobbleKitApp: App {
             Settings {
                 SettingsView()
                     .environmentObject(scrobbler)
-                    .frame(width: 420)
             }
+            .windowResizability(.contentSize)
         #endif
     }
+
+    #if os(macOS)
+        private struct SettingsMenuItem: View {
+            @Environment(\.openSettings) private var openSettings
+
+            var body: some View {
+                Button("Preferences…") {
+                    let app = NSApplication.shared
+                    app.activate(ignoringOtherApps: true)
+                    openSettings()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                        guard let window = app.windows.first(where: { $0.canBecomeKey }) else { return }
+                        window.deminiaturize(nil)
+                        window.makeKeyAndOrderFront(nil)
+                    }
+                }
+                .keyboardShortcut(",", modifiers: .command)
+            }
+        }
+    #endif
 }
