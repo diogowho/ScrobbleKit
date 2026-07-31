@@ -5,6 +5,8 @@
 > [!WARNING]
 > ScrobbleKit is still very barebones. Expect bugs, missing features, and the occasional crash.
 
+[Join the TestFlight](https://testflight.apple.com/join/CemFJ3nW)
+
 ## What it does
 
 * Scrobbles to Last.fm
@@ -18,8 +20,6 @@
 
 ## What it doesn't do (yet)
 
-* Login flow is janky as hell
-* No app icon (very important!1!!1!!!)
 * No support for ListenBrainz or other platforms
 * Only tested on macOS 27 (your mileage may vary on older versions)
 
