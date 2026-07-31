@@ -1,9 +1,10 @@
 import SwiftUI
 #if os(macOS)
-import ServiceManagement
+    import ServiceManagement
 #endif
 
 struct SettingsView: View {
+    @EnvironmentObject private var scrobbler: ScrobbleManager
     @AppStorage("openAtLogin") private var openAtLogin = false
     // FIXME: showInDock is ignored when app is relaunched
     @AppStorage("showInDock") private var showInDock = true
@@ -11,24 +12,33 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
+            if let username = scrobbler.username {
+                Section("Last.fm") {
+                    LabeledContent("Signed in as", value: username)
+                    Button("Sign Out", role: .destructive) {
+                        scrobbler.disconnect()
+                    }
+                }
+            }
+
             Section {
                 #if os(macOS)
-                Toggle("Open at login", isOn: $openAtLogin)
-                    .onChange(of: openAtLogin) { _, isOn in
-                        if isOn {
-                            try? SMAppService.mainApp.register()
-                        } else {
-                            try? SMAppService.mainApp.unregister()
+                    Toggle("Open at login", isOn: $openAtLogin)
+                        .onChange(of: openAtLogin) { _, isOn in
+                            if isOn {
+                                try? SMAppService.mainApp.register()
+                            } else {
+                                try? SMAppService.mainApp.unregister()
+                            }
                         }
-                    }
 
                 #endif
 
                 #if os(macOS)
-                Toggle("Show in dock", isOn: $showInDock)
-                    .onChange(of: showInDock) { _, newValue in
-                        NSApp.setActivationPolicy(newValue ? .regular : .accessory)
-                    }
+                    Toggle("Show in dock", isOn: $showInDock)
+                        .onChange(of: showInDock) { _, newValue in
+                            NSApp.setActivationPolicy(newValue ? .regular : .accessory)
+                        }
                 #endif
             } header: {
                 Text("General")
@@ -59,7 +69,7 @@ struct SettingsView: View {
         }
         .padding()
         #if os(macOS)
-        .frame(width: 420, height: 200)
+            .frame(width: 420, height: 260)
         #endif
     }
 }
