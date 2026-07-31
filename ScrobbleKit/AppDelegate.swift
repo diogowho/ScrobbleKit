@@ -2,10 +2,18 @@ import SwiftUI
 
 #if os(macOS)
     class AppDelegate: NSObject, NSApplicationDelegate {
-        @AppStorage("showInDock") private var showInDock = false
+        @AppStorage("showInDock") private var showInDock = true
         var onOpenURL: ((URL) -> Void)?
 
+        func applicationWillFinishLaunching(_: Notification) {
+            updateActivationPolicy()
+        }
+
         func applicationDidFinishLaunching(_: Notification) {
+            updateActivationPolicy()
+        }
+
+        private func updateActivationPolicy() {
             if showInDock {
                 NSApp.setActivationPolicy(.regular)
             } else {

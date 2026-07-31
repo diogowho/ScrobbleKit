@@ -6,7 +6,6 @@ import SwiftUI
 struct SettingsView: View {
     @EnvironmentObject private var scrobbler: ScrobbleManager
     @AppStorage("openAtLogin") private var openAtLogin = false
-    // FIXME: showInDock is ignored when app is relaunched
     @AppStorage("showInDock") private var showInDock = true
     @AppStorage("scrobblePercentage") private var scrobblePercentage = 70
 
@@ -70,6 +69,9 @@ struct SettingsView: View {
         .padding()
         #if os(macOS)
             .frame(width: 420, height: 260)
+            .onAppear {
+                NSApp.activate(ignoringOtherApps: true)
+            }
         #endif
     }
 }
