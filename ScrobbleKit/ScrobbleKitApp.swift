@@ -12,12 +12,11 @@ struct ScrobbleKitApp: App {
 
     var body: some Scene {
         #if os(macOS)
-            // TODO: gray(?) the icon when no playback is detected
-            MenuBarExtra("ScrobbleKit", systemImage: "music.note") {
+            MenuBarExtra("ScrobbleKit", systemImage: scrobbler.isPlaying ? "music.note" : "music.note.slash") {
                 if scrobbler.isAuthenticated {
                     Text("Signed in as \(scrobbler.username!)")
                 } else {
-                    Button("Connect to Last.fm...") {
+                    Button("Connect to Last.fm…") {
                         scrobbler.connect()
                     }
                 }
