@@ -72,7 +72,7 @@ struct ScrobbleKitApp: App {
             @Environment(\.openSettings) private var openSettings
 
             var body: some View {
-                Button("Preferences…") {
+                Button("Settings…") {
                     let app = NSApplication.shared
                     app.activate(ignoringOtherApps: true)
                     openSettings()
