@@ -5,7 +5,22 @@
 > [!WARNING]
 > ScrobbleKit is still very barebones. Expect bugs, missing features, and the occasional crash.
 
+## Installation
+
+### iOS and iPadOS
+
 [Join the TestFlight](https://testflight.apple.com/join/CemFJ3nW)
+
+### macOS
+
+ScrobbleKit can be installed with Homebrew:
+
+```sh
+brew tap diogowho/tap
+brew install --cask scrobblekit
+```
+
+Alternatively, download [ScrobbleKit.zip from Releases](https://github.com/diogowho/ScrobbleKit/releases), unzip it, and move `ScrobbleKit.app` to your Applications folder.
 
 ## What it does
 
