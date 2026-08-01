@@ -23,6 +23,10 @@
 * No support for ListenBrainz or other platforms
 * Only tested on macOS 27 (your mileage may vary on older versions)
 
+## Known caveats
+
+* On iOS, ScrobbleKit cannot reliably monitor Apple Music while the phone is locked. iOS suspends background apps that aren't playing their own audio, so tracks played during a locked session may be missed or scrobbled out of order :(
+
 ## License
 
 [AGPL 3.0](./LICENSE). Do what you want with it, but keep it open.
