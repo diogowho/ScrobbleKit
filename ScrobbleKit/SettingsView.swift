@@ -2,6 +2,7 @@ import SwiftUI
 #if os(macOS)
     import AppKit
     import ServiceManagement
+    import UniformTypeIdentifiers
 #endif
 
 struct SettingsView: View {
@@ -145,7 +146,7 @@ struct SettingsView: View {
             panel.canChooseFiles = true
             panel.canChooseDirectories = false
             panel.allowsMultipleSelection = false
-            panel.allowedFileTypes = ["app"]
+            panel.allowedContentTypes = [.applicationBundle]
 
             panel.begin { response in
                 guard response == .OK,
