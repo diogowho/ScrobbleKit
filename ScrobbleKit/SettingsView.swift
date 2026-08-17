@@ -1,5 +1,6 @@
 import SwiftUI
 #if os(macOS)
+    import AppKit
     import ServiceManagement
 #endif
 
@@ -8,6 +9,11 @@ struct SettingsView: View {
     @AppStorage("openAtLogin") private var openAtLogin = false
     @AppStorage("showInDock") private var showInDock = true
     @AppStorage("scrobblePercentage") private var scrobblePercentage = 70
+    #if os(macOS)
+        @AppStorage("restrictScrobblingToSelectedApps") private var restrictScrobblingToSelectedApps = false
+        @AppStorage("selectedScrobbleSources") private var selectedScrobbleSources = Data()
+        @State private var selectedApps: [ScrobbleSource] = []
+    #endif
 
     var body: some View {
         TabView {
@@ -23,9 +29,13 @@ struct SettingsView: View {
         }
         .navigationTitle("Settings")
         #if os(macOS)
-            .frame(width: 380, height: 260)
+            .frame(width: 430, height: 360)
             .onAppear {
                 NSApp.activate(ignoringOtherApps: true)
+                selectedApps = ScrobbleSource.load(from: selectedScrobbleSources)
+            }
+            .onChange(of: selectedApps) { _, apps in
+                selectedScrobbleSources = ScrobbleSource.save(apps)
             }
         #endif
     }
@@ -94,9 +104,65 @@ struct SettingsView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+
+            #if os(macOS)
+                Section("Apps") {
+                    Toggle("Only scrobble selected apps", isOn: $restrictScrobblingToSelectedApps)
+
+                    if restrictScrobblingToSelectedApps {
+                        if selectedApps.isEmpty {
+                            Text("Add an app to start scrobbling. Playback from all other apps is ignored.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        } else {
+                            ForEach(selectedApps) { app in
+                                HStack {
+                                    Text(app.name)
+                                    Spacer()
+                                    Button("Remove", role: .destructive) {
+                                        selectedApps.removeAll { $0.id == app.id }
+                                    }
+                                    .buttonStyle(.borderless)
+                                }
+                            }
+                        }
+
+                        Button("Add App…") {
+                            chooseApp()
+                        }
+                    }
+                }
+            #endif
         }
         .formStyle(.grouped)
     }
+
+    #if os(macOS)
+        private func chooseApp() {
+            let panel = NSOpenPanel()
+            panel.title = "Choose an App to Scrobble"
+            panel.prompt = "Add App"
+            panel.canChooseFiles = true
+            panel.canChooseDirectories = false
+            panel.allowsMultipleSelection = false
+            panel.allowedFileTypes = ["app"]
+
+            panel.begin { response in
+                guard response == .OK,
+                      let url = panel.url,
+                      let bundle = Bundle(url: url),
+                      let bundleIdentifier = bundle.bundleIdentifier
+                else { return }
+
+                let name = (bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String)
+                    ?? (bundle.object(forInfoDictionaryKey: "CFBundleName") as? String)
+                    ?? url.deletingPathExtension().lastPathComponent
+                let source = ScrobbleSource(bundleIdentifier: bundleIdentifier, name: name)
+                guard !selectedApps.contains(source) else { return }
+                selectedApps.append(source)
+            }
+        }
+    #endif
 }
 
 #Preview {

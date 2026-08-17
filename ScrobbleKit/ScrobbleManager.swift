@@ -14,6 +14,8 @@ import SwiftUI
 @MainActor
 final class ScrobbleManager: NSObject, ObservableObject {
     @AppStorage("scrobblePercentage") private var scrobblePercentage = 50
+    @AppStorage("restrictScrobblingToSelectedApps") private var restrictScrobblingToSelectedApps = false
+    @AppStorage("selectedScrobbleSources") private var selectedScrobbleSources = Data()
 
     private let lastFM = LastFMClient(
         apiKey: Constants.lastfmApiKey,
@@ -46,6 +48,7 @@ final class ScrobbleManager: NSObject, ObservableObject {
     private var trackArtist: String?
     private var trackTitle: String?
     private var trackAlbum: String?
+    private var trackSourceBundleIdentifier: String?
     private var trackDuration: Int? // seconds
     private var trackStartedAt: Date? // estimated wall-clock start of this track
     private var playedSeconds: Int = 0
@@ -171,10 +174,12 @@ final class ScrobbleManager: NSObject, ObservableObject {
                   let artist = payload.artist, !artist.isEmpty,
                   let title = payload.title, !title.isEmpty
             else {
-                nowPlayingTitle = nil
-                nowPlayingArtist = nil
-                isPlaying = false
-                currentTrackKey = nil
+                clearCurrentTrack()
+                return
+            }
+
+            guard allowsScrobbling(from: payload.bundleIdentifier) else {
+                clearCurrentTrack()
                 return
             }
 
@@ -192,6 +197,7 @@ final class ScrobbleManager: NSObject, ObservableObject {
                 trackArtist = correctedArtist
                 trackTitle = cleanedTitle
                 trackAlbum = cleanedAlbum
+                trackSourceBundleIdentifier = payload.bundleIdentifier
                 trackDuration = payload.durationMicros.map { Int($0 / 1_000_000) }
 
                 let elapsed = payload.currentElapsedTime ?? 0
@@ -205,7 +211,9 @@ final class ScrobbleManager: NSObject, ObservableObject {
                 hasSentNowPlaying = true
                 let duration = trackDuration
                 let album = trackAlbum
-                Task {
+                let sourceBundleIdentifier = payload.bundleIdentifier
+                Task { [weak self] in
+                    guard let self, allowsScrobbling(from: sourceBundleIdentifier) else { return }
                     try? await lastFM.updateNowPlaying(
                         artist: correctedArtist, track: cleanedTitle, album: album,
                         durationSeconds: duration, sessionKey: sessionKey
@@ -214,6 +222,31 @@ final class ScrobbleManager: NSObject, ObservableObject {
             }
         }
     #endif
+
+    #if os(macOS)
+        private func allowsScrobbling(from bundleIdentifier: String?) -> Bool {
+            guard restrictScrobblingToSelectedApps else { return true }
+            guard let bundleIdentifier else { return false }
+            return ScrobbleSource.load(from: selectedScrobbleSources)
+                .contains { $0.bundleIdentifier == bundleIdentifier }
+        }
+    #endif
+
+    private func clearCurrentTrack() {
+        nowPlayingTitle = nil
+        nowPlayingArtist = nil
+        isPlaying = false
+        currentTrackKey = nil
+        trackArtist = nil
+        trackTitle = nil
+        trackAlbum = nil
+        trackSourceBundleIdentifier = nil
+        trackDuration = nil
+        trackStartedAt = nil
+        playedSeconds = 0
+        hasSentNowPlaying = false
+        hasScrobbled = false
+    }
 
     // MARK: - Scrobble-rule ticking
 
@@ -234,6 +267,12 @@ final class ScrobbleManager: NSObject, ObservableObject {
     private func tick() {
         #if os(iOS)
             pollAppleMusic()
+        #endif
+        #if os(macOS)
+            guard allowsScrobbling(from: trackSourceBundleIdentifier) else {
+                clearCurrentTrack()
+                return
+            }
         #endif
         guard isAuthenticated, isPlaying, !hasScrobbled,
               let sessionKey, let artist = trackArtist, let title = trackTitle,
@@ -256,8 +295,12 @@ final class ScrobbleManager: NSObject, ObservableObject {
         let startedAt = Int((trackStartedAt ?? Date()).timeIntervalSince1970)
         let album = trackAlbum
 
+        let sourceBundleIdentifier = trackSourceBundleIdentifier
         Task {
             do {
+                #if os(macOS)
+                    guard allowsScrobbling(from: sourceBundleIdentifier) else { return }
+                #endif
                 try await lastFM.scrobble(
                     artist: artist, track: title, album: album,
                     timestamp: startedAt, durationSeconds: duration, sessionKey: sessionKey
