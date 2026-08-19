@@ -1,10 +1,15 @@
 import MusicKit
 import SwiftUI
+#if os(iOS)
+    import UIKit
+#endif
 
 #if os(iOS)
     struct MobileScrobblerView: View {
         @EnvironmentObject private var scrobbler: ScrobbleManager
+        @Environment(\.scenePhase) private var scenePhase
         @AppStorage("scrobblePercentage") private var scrobblePercentage = 70
+        @AppStorage("keepScreenAwakeWhileTracking") private var keepScreenAwakeWhileTracking = false
 
         var body: some View {
             NavigationStack {
@@ -54,6 +59,11 @@ import SwiftUI
                         Text("Scrobbles after \(scrobblePercentage)% of a track, with a 30-second minimum.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
+
+                        Toggle("Keep screen awake while tracking", isOn: $keepScreenAwakeWhileTracking)
+                        Text("Keeps the display awake while ScrobbleKit is in the foreground so it can continue tracking. This uses more battery. Locking your phone or switching apps still pauses tracking.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
                     }
 
                     if let error = scrobbler.lastError {
@@ -64,7 +74,21 @@ import SwiftUI
                     }
                 }
                 .navigationTitle("ScrobbleKit")
+                .onAppear(perform: updateIdleTimer)
+                .onChange(of: keepScreenAwakeWhileTracking) { _, _ in
+                    updateIdleTimer()
+                }
+                .onChange(of: scenePhase) { _, _ in
+                    updateIdleTimer()
+                }
+                .onDisappear {
+                    UIApplication.shared.isIdleTimerDisabled = false
+                }
             }
+        }
+
+        private func updateIdleTimer() {
+            UIApplication.shared.isIdleTimerDisabled = keepScreenAwakeWhileTracking && scenePhase == .active
         }
 
         private var nowPlaying: String {
