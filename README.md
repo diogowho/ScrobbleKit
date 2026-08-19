@@ -43,7 +43,7 @@ Or, download [ScrobbleKit.dmg from Releases](https://github.com/diogowho/Scrobbl
 
 ## Known caveats
 
-On iOS, ScrobbleKit cannot reliably monitor Apple Music while the phone is locked. iOS suspends background apps that are not playing their own audio, so tracks played during a locked session may be missed or scrobbled out of order.
+On iOS, ScrobbleKit cannot reliably monitor Apple Music while the phone is locked. iOS suspends background apps that are not playing their own audio, so tracks played during a locked session may be missed or scrobbled out of order. For more reliable tracking with ScrobbleKit open, enable **Keep screen awake while tracking**. It prevents the display from sleeping, which improves live tracking at the cost of battery life.
 
 ## License
 
