@@ -179,7 +179,7 @@ final class ScrobbleManager: NSObject, ObservableObject {
             }
 
             guard allowsScrobbling(from: payload.bundleIdentifier) else {
-                clearCurrentTrack()
+                // Don't let an ignored app replace the current track
                 return
             }
 
